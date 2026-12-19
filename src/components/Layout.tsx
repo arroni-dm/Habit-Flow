@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isEmbedded } from '../lib/embed.ts';
 import {
   BarChart3,
   Bell,
@@ -146,6 +147,7 @@ export function Layout({
     }
   };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const embedded = isEmbedded(); // inside Team Tracker: its menu replaces ours
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const appName = getAppName();
@@ -163,7 +165,7 @@ export function Layout({
       {/* Desktop Sidebar */}
       <aside
         aria-label="Primary Sidebar"
-        className={`hidden lg:flex flex-col shrink-0 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] transition-[width] duration-200 ${
+        className={`${embedded ? 'hidden' : 'hidden lg:flex'} flex-col shrink-0 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-18' : 'w-64'
         }`}
       >
@@ -373,7 +375,7 @@ export function Layout({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className={`${embedded ? 'hidden' : 'lg:hidden'} p-2 -ml-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]`}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -391,7 +393,8 @@ export function Layout({
 
           {/* Zone 3: Language Switcher + Primary Action */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
+            {/* Inside Team Tracker its own light/dark switch drives ours */}
+            {!embedded && <button
               type="button"
               onClick={() => void toggleTheme()}
               aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
@@ -399,7 +402,7 @@ export function Layout({
               className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
             >
               {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
+            </button>}
             <LanguageSwitcher />
             <button
               type="button"

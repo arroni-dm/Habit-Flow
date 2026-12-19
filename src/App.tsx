@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { HabitFormModal } from './components/HabitFormModal.tsx';
 import { Layout, type NavRoute } from './components/Layout.tsx';
+import { onParentMessage, postToParent } from './lib/embed.ts';
 import { OnboardingModal } from './components/OnboardingModal.tsx';
 import { SpreadsheetImportModal } from './components/SpreadsheetImportModal.tsx';
 import { PageTransition } from './components/life/motion.tsx';
@@ -76,8 +77,27 @@ function AuthenticatedWorkspace() {
       setRoute(readRouteFromLocation());
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    // Team Tracker (parent page) can move us to another page without reloading the frame
+    const stop = onParentMessage((msg) => {
+      if (msg.type === 'habitflow:navigate' && typeof msg.route === 'string' && VALID_ROUTES.has(msg.route as NavRoute)) {
+        const next = msg.route as NavRoute;
+        if (window.location.pathname !== next) window.history.pushState({}, '', next);
+        setRoute(next);
+      }
+      if (msg.type === 'habitflow:theme' && (msg.theme === 'light' || msg.theme === 'dark')) {
+        document.documentElement.classList.toggle('light', msg.theme === 'light');
+      }
+    });
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      stop();
+    };
   }, []);
+
+  // Tell Team Tracker which page is open so its menu highlights it
+  useEffect(() => {
+    postToParent({ type: 'habitflow:route', route });
+  }, [route]);
 
   const navigate = (next: NavRoute) => {
     if (window.location.pathname !== next) {
