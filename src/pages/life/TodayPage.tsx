@@ -27,11 +27,14 @@ import {
   useLifeClock,
   useLifeItems,
   useLifePrefs,
+  useResetDaily,
   useT,
 } from '../../lib/life.ts';
 import { addDays } from '../../shared/dates.ts';
 import type { DaySummaryMetrics, LifeItem } from '../../shared/types.ts';
 import { Empty, InlineForm, LifeCard, Pill, ProgressBar, inputClass } from '../../components/life/ui.tsx';
+import { useAnimationControls } from 'motion/react';
+import { Confetti, CountUp, motion, useGoalCelebration } from '../../components/life/motion.tsx';
 
 interface Block {
   title: string;
@@ -166,6 +169,8 @@ function Tile({
   hint,
   progress,
   onPlus,
+  onReset,
+  celebrate = false,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   color: string;
@@ -174,38 +179,61 @@ function Tile({
   hint: string;
   progress: number;
   onPlus?: () => void;
+  onReset?: () => void;
+  celebrate?: boolean;
 }) {
-  const [bump, setBump] = useState(0);
+  const pop = useAnimationControls();
+  const fireKey = useGoalCelebration(celebrate);
   return (
-    <div className="life-card p-4 relative overflow-hidden" style={{ background: `linear-gradient(160deg, ${color}1f, var(--bg-panel) 70%)` }}>
-      <div className="flex items-center justify-between">
+    <motion.div
+      className="life-card p-4 relative"
+      style={{ background: `linear-gradient(160deg, ${color}1f, var(--bg-panel) 70%)` }}
+      whileHover={{ y: -4, boxShadow: `0 18px 40px -18px ${color}` }}
+      transition={{ type: 'spring', stiffness: 300, damping: 22 }}
+    >
+      <Confetti fireKey={fireKey} />
+      <div className="flex items-center justify-between gap-1">
         <span className="flex items-center gap-2 text-xs font-semibold" style={{ color }}>
           <span className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: `${color}26` }}>
             <Icon className="w-4 h-4" />
           </span>
           {label}
         </span>
-        {onPlus && (
+        <span className="flex items-center gap-1">
+        {onReset && (
           <button
+            type="button"
+            aria-label={`Reset ${label}`}
+            title="Reset"
+            onClick={onReset}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onPlus && (
+          <motion.button
+            whileTap={{ scale: 0.8, rotate: 90 }}
             type="button"
             aria-label={`Add ${label}`}
             onClick={() => {
-              setBump((b) => b + 1);
+              void pop.start({ scale: [1, 1.12, 1], transition: { duration: 0.35 } });
               onPlus();
             }}
             className="w-7 h-7 rounded-full flex items-center justify-center text-white hover:scale-110 transition-transform"
             style={{ background: color }}
           >
             <Plus className="w-4 h-4" />
-          </button>
+          </motion.button>
         )}
+        </span>
       </div>
-      <p key={bump} className="life-serif text-3xl mt-2 text-[var(--text-primary)] tabular-nums life-pop">
+      <motion.p animate={pop} className="life-serif text-3xl mt-2 text-[var(--text-primary)] tabular-nums origin-left">
         {value}
-      </p>
+      </motion.p>
       <p className="text-[11px] text-[var(--text-secondary)] mb-2 truncate">{hint}</p>
       <ProgressBar value={progress} color={color} />
-    </div>
+    </motion.div>
   );
 }
 
@@ -456,6 +484,7 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
   const monthLife = useLifeItems(['expense'], { from: monthStart, to: today });
   const birthdayLife = useLifeItems(['birthday']);
 
+  const resetDaily = useResetDaily();
   const water = useDailyValue(dayLife, 'water', today);
   const steps = useDailyValue(dayLife, 'steps', today);
 
@@ -523,19 +552,27 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
           icon={Droplets}
           color="#0EA5E9"
           label={t('Water', 'পানি')}
-          value={`${glasses}/${prefs.waterGoal}`}
+          value={
+            <>
+              <CountUp value={glasses} />/{prefs.waterGoal}
+            </>
+          }
           hint={glasses >= prefs.waterGoal ? t('Goal reached!', 'লক্ষ্য পূরণ!') : `${prefs.waterGoal - glasses} ${t('more to go', 'বাকি')}`}
           progress={(glasses / prefs.waterGoal) * 100}
           onPlus={() => water.set({ glasses: glasses + 1 })}
+          onReset={glasses > 0 ? () => resetDaily(water, { glasses: 0 }, t('Water', 'পানি')) : undefined}
+          celebrate={glasses >= prefs.waterGoal}
         />
         <Tile
           icon={Footprints}
           color="#22C55E"
           label={t('Steps', 'হাঁটা')}
-          value={stepCount.toLocaleString('en-IN')}
+          value={<CountUp value={stepCount} />}
           hint={`${t('of', 'লক্ষ্য')} ${prefs.stepGoal.toLocaleString('en-IN')}`}
           progress={(stepCount / prefs.stepGoal) * 100}
           onPlus={() => steps.set({ steps: stepCount + 1000 })}
+          onReset={stepCount > 0 ? () => resetDaily(steps, { steps: 0 }, t('Steps', 'হাঁটা')) : undefined}
+          celebrate={stepCount >= prefs.stepGoal}
         />
         <Tile
           icon={CheckSquare}
@@ -550,7 +587,7 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
           icon={Wallet}
           color="#F59E0B"
           label={t('Left today', 'আজ খরচ করা যাবে')}
-          value={formatMoney(leftToday, prefs.currency)}
+          value={<CountUp value={leftToday} format={(v) => formatMoney(v, prefs.currency)} />}
           hint={`${formatMoney(spentMonth, prefs.currency)} ${t('spent this month', 'এ মাসে খরচ')}`}
           progress={(spentMonth / Math.max(1, prefs.monthlyBudget)) * 100}
           onPlus={() => onNavigate('/life/money')}

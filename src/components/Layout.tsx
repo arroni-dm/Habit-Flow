@@ -8,6 +8,8 @@ import {
   ClipboardCheck,
   FileDown,
   HeartPulse,
+  HelpCircle,
+  LineChart,
   LayoutDashboard,
   Map as MapIcon,
   Moon,
@@ -43,6 +45,8 @@ export type NavRoute =
   | '/life/family'
   | '/life/library'
   | '/life/journal'
+  | '/life/insights'
+  | '/life/guide'
   | '/'
   | '/habits'
   | '/calendar'
@@ -70,6 +74,8 @@ export const LIFE_ROUTES: NavRoute[] = [
   '/life/family',
   '/life/library',
   '/life/journal',
+  '/life/insights',
+  '/life/guide',
 ];
 
 const NAV_ITEMS: NavItem[] = [
@@ -80,6 +86,8 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/life/family', enLabel: 'Family', bnLabel: 'পরিবার', icon: Users },
   { path: '/life/library', enLabel: 'Library', bnLabel: 'লাইব্রেরি', icon: BookOpen },
   { path: '/life/journal', enLabel: 'Journal', bnLabel: 'জার্নাল', icon: NotebookPen },
+  { path: '/life/insights', enLabel: 'Insights', bnLabel: 'বিশ্লেষণ', icon: LineChart },
+  { path: '/life/guide', enLabel: 'Guide (Bangla)', bnLabel: 'গাইড', icon: HelpCircle },
   {
     path: '/',
     enLabel: 'Dashboard',

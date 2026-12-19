@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, PiggyBank, PieChart as PieIcon, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LineChart as LineIcon, PiggyBank, PieChart as PieIcon, Plus, Trash2 } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
+import { ChartLegend, MultiLineChart } from '../../components/life/charts.tsx';
+import { CountUp } from '../../components/life/motion.tsx';
 import { PALETTE, daysBetween, formatMoney, shortDate, useLifeClock, useLifeItems, useLifePrefs, useT } from '../../lib/life.ts';
-import { getDaysInMonth } from '../../shared/dates.ts';
+import { enumerateDates, getDaysInMonth } from '../../shared/dates.ts';
 import { Empty, InlineForm, LifeCard, PageIntro, Pill, ProgressBar, Stat, inputClass } from '../../components/life/ui.tsx';
 
 interface Txn {
@@ -78,6 +80,22 @@ export function MoneyPage() {
   const daysLeft = isCurrentMonth ? getDaysInMonth(y, m) - Number(today.slice(8)) + 1 : 0;
   const left = prefs.monthlyBudget - spent;
 
+  const burn = useMemo(() => {
+    const days = enumerateDates(`${month}-01`, monthEnd);
+    const perDay = new Map<string, number>();
+    for (const e of expenses) if (e.itemDate) perDay.set(e.itemDate, (perDay.get(e.itemDate) || 0) + Number(e.data.amount || 0));
+    let running = 0;
+    return days.map((d, i) => {
+      running += perDay.get(d) || 0;
+      return {
+        label: d.slice(8),
+        actual: d <= today ? running : null,
+        ideal: Math.round((prefs.monthlyBudget / days.length) * (i + 1)),
+      };
+    });
+  }, [expenses, month, monthEnd, today, prefs.monthlyBudget]);
+  const projected = isCurrentMonth && Number(today.slice(8)) > 0 ? (spent / Number(today.slice(8))) * getDaysInMonth(y, m) : spent;
+
   const [form, setForm] = useState({ kind: 'expense' as 'expense' | 'income', amount: '', category: 'Food', note: '', date: today });
   const [fundForm, setFundForm] = useState({ title: '', target: '', monthly: '' });
 
@@ -135,7 +153,9 @@ export function MoneyPage() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="life-serif text-2xl">{formatMoney(spent, prefs.currency)}</span>
+                  <span className="life-serif text-2xl">
+                    <CountUp value={spent} format={(v) => formatMoney(v, prefs.currency)} />
+                  </span>
                   <span className="text-[10px] text-[var(--text-muted)]">{t('spent', 'খরচ')}</span>
                 </div>
               </div>
@@ -241,6 +261,34 @@ export function MoneyPage() {
           </ul>
         </LifeCard>
       </div>
+
+      <LifeCard
+        title={t('Budget pace', 'বাজেটের গতি')}
+        subtitle={
+          isCurrentMonth
+            ? `${t('At this pace you will spend', 'এই গতিতে মাস শেষে খরচ হবে')} ${formatMoney(projected, prefs.currency)} ${
+                projected > prefs.monthlyBudget ? t('— over budget!', '— বাজেটের বেশি!') : t('— within budget.', '— বাজেটের মধ্যে।')
+              }`
+            : t('Cumulative spending vs an even pace', 'মোট খরচ বনাম সমান গতি')
+        }
+        icon={LineIcon}
+        tint={projected > prefs.monthlyBudget ? '#EF4444' : '#22C55E'}
+      >
+        <MultiLineChart
+          data={burn}
+          series={[
+            { key: 'actual', name: t('Spent so far', 'এ পর্যন্ত খরচ'), color: projected > prefs.monthlyBudget ? '#EF4444' : '#F59E0B' },
+            { key: 'ideal', name: t('Even pace', 'সমান গতি'), color: '#64748B', dashed: true },
+          ]}
+          format={(v) => formatMoney(v, prefs.currency)}
+        />
+        <ChartLegend
+          items={[
+            { name: t('Spent so far (running total)', 'এ পর্যন্ত মোট খরচ'), color: projected > prefs.monthlyBudget ? '#EF4444' : '#F59E0B' },
+            { name: t('Even pace to budget', 'বাজেট অনুযায়ী সমান গতি'), color: '#64748B', dashed: true },
+          ]}
+        />
+      </LifeCard>
 
       <LifeCard title={t('Savings jars', 'সঞ্চয়ের বয়াম')} subtitle={t('Fill the jar, coin by coin', 'একটু একটু করে বয়াম ভরান')} icon={PiggyBank} tint="#16A34A">
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">

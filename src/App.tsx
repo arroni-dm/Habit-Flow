@@ -8,6 +8,7 @@ import { HabitFormModal } from './components/HabitFormModal.tsx';
 import { Layout, type NavRoute } from './components/Layout.tsx';
 import { OnboardingModal } from './components/OnboardingModal.tsx';
 import { SpreadsheetImportModal } from './components/SpreadsheetImportModal.tsx';
+import { PageTransition } from './components/life/motion.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { AnalyticsPage } from './pages/AnalyticsPage.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
@@ -27,6 +28,8 @@ import { LibraryPage } from './pages/life/LibraryPage.tsx';
 import { MoneyPage } from './pages/life/MoneyPage.tsx';
 import { PlansPage } from './pages/life/PlansPage.tsx';
 import { TodayPage } from './pages/life/TodayPage.tsx';
+import { InsightsPage } from './pages/life/InsightsPage.tsx';
+import { GuidePage } from './pages/life/GuidePage.tsx';
 import { getLocalDateInTimezone } from './shared/dates.ts';
 import type { HabitRecord } from './shared/types.ts';
 
@@ -38,6 +41,8 @@ const VALID_ROUTES = new Set<NavRoute>([
   '/life/family',
   '/life/library',
   '/life/journal',
+  '/life/insights',
+  '/life/guide',
   '/',
   '/habits',
   '/calendar',
@@ -52,7 +57,7 @@ const VALID_ROUTES = new Set<NavRoute>([
 
 function readRouteFromLocation(): NavRoute {
   if (typeof window === 'undefined') return '/';
-  const raw = window.location.pathname as NavRoute;
+  const raw = (window.location.pathname.replace(/\/+$/, '') || '/') as NavRoute;
   return VALID_ROUTES.has(raw) ? raw : '/';
 }
 
@@ -117,6 +122,7 @@ function AuthenticatedWorkspace() {
         onNavigate={navigate}
         onQuickCreateHabit={() => openCreateHabitForDate()}
       >
+        <PageTransition routeKey={route}>
         {route === '/life/today' && <TodayPage onNavigate={navigate} />}
         {route === '/life/plans' && <PlansPage onNavigate={navigate} />}
         {route === '/life/health' && <HealthPage />}
@@ -124,6 +130,8 @@ function AuthenticatedWorkspace() {
         {route === '/life/family' && <FamilyPage />}
         {route === '/life/library' && <LibraryPage />}
         {route === '/life/journal' && <JournalPage onNavigate={navigate} />}
+        {route === '/life/insights' && <InsightsPage />}
+        {route === '/life/guide' && <GuidePage onNavigate={navigate} />}
         {route === '/' && (
           <DashboardPage
             refreshSignal={refreshSignal}
@@ -160,6 +168,7 @@ function AuthenticatedWorkspace() {
         {route === '/notifications' && <NotificationsPage refreshSignal={refreshSignal} />}
         {route === '/settings' && <SettingsPage />}
         {route === '/profile' && <ProfilePage />}
+        </PageTransition>
       </Layout>
 
       <OnboardingModal

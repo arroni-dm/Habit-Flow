@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Droplets, Footprints, Minus, Moon, Plus, Settings2 } from 'lucide-react';
-import { useDailyValue, useLifeClock, useLifeItems, useLifePrefs, useT } from '../../lib/life.ts';
+import { Droplets, Footprints, Minus, Moon, Plus, RotateCcw, Settings2 } from 'lucide-react';
+import { useDailyValue, useLifeClock, useLifeItems, useLifePrefs, useResetDaily, useT } from '../../lib/life.ts';
 import { addDays, enumerateDates, getDayOfWeek } from '../../shared/dates.ts';
 import { InlineForm, LifeCard, PageIntro, Pill, inputClass } from '../../components/life/ui.tsx';
+import { GoalBarChart } from '../../components/life/charts.tsx';
+import { Confetti, CountUp, motion, useGoalCelebration } from '../../components/life/motion.tsx';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -11,39 +13,43 @@ function WeekBars({
   values,
   goal,
   color,
+  name,
   format,
 }: {
   dates: string[];
   values: number[];
   goal: number;
   color: string;
+  name: string;
   format: (v: number) => string;
 }) {
-  const max = Math.max(goal, ...values, 1);
-  return (
-    <div>
-      <div className="flex items-end gap-2 h-32 pt-4">
-        {values.map((v, i) => (
-          <div key={dates[i]} className="flex-1 flex flex-col items-center gap-1 h-full justify-end" title={`${dates[i]} · ${format(v)}`}>
-            <div
-              className="w-full rounded-lg transition-all duration-500"
-              style={{ height: `${Math.max(4, (v / max) * 80)}%`, background: v >= goal ? color : `${color}66` }}
-            />
-            <span className="text-[10px] font-mono-num text-[var(--text-muted)]">{DAY_LETTERS[getDayOfWeek(dates[i])]}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  const data = dates.map((d, i) => ({ label: `${DAY_LETTERS[getDayOfWeek(d)]} ${d.slice(8)}`, value: values[i] }));
+  return <GoalBarChart data={data} name={name} goal={goal} color={color} format={format} height={170} />;
 }
 
-function Bottle({ glasses, goal, onAdd, onRemove }: { glasses: number; goal: number; onAdd: () => void; onRemove: () => void }) {
+function Bottle({
+  glasses,
+  goal,
+  onAdd,
+  onRemove,
+  onReset,
+}: {
+  glasses: number;
+  goal: number;
+  onAdd: () => void;
+  onRemove: () => void;
+  onReset: () => void;
+}) {
+  const fireKey = useGoalCelebration(glasses >= goal);
   const t = useT();
   const pct = Math.min(1, glasses / Math.max(1, goal));
   const [cheer, setCheer] = useState(0);
   return (
-    <div className="flex flex-col items-center">
-      <button
+    <div className="flex flex-col items-center relative">
+      <Confetti fireKey={fireKey} />
+      <motion.button
+        whileTap={{ scale: 0.94, rotate: -4 }}
+        whileHover={{ rotate: 2 }}
         type="button"
         aria-label="Drink a glass"
         onClick={() => {
@@ -73,10 +79,17 @@ function Bottle({ glasses, goal, onAdd, onRemove }: { glasses: number; goal: num
             {glasses >= goal ? t('Goal reached! 🎉', 'লক্ষ্য পূরণ! 🎉') : t('Ticked!', 'হয়েছে!')}
           </span>
         )}
-      </button>
-      <div className="flex gap-1 mt-2" aria-hidden="true">
+      </motion.button>
+      <div className="flex gap-1 mt-2 flex-wrap justify-center" aria-hidden="true">
         {Array.from({ length: goal }).map((_, i) => (
-          <Droplets key={i} className="w-4 h-4" style={{ color: i < glasses ? '#0EA5E9' : 'var(--border-strong)' }} />
+          <motion.span
+            key={i}
+            initial={false}
+            animate={i < glasses ? { scale: [1, 1.4, 1], y: [0, -4, 0] } : { scale: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <Droplets className="w-4 h-4" style={{ color: i < glasses ? '#0EA5E9' : 'var(--border-strong)' }} />
+          </motion.span>
         ))}
       </div>
       <div className="flex gap-2 mt-3">
@@ -85,6 +98,9 @@ function Bottle({ glasses, goal, onAdd, onRemove }: { glasses: number; goal: num
         </Pill>
         <Pill tone="primary" onClick={onAdd}>
           <Plus className="w-3.5 h-3.5" /> {t('Glass', 'গ্লাস')}
+        </Pill>
+        <Pill onClick={onReset} title={t('Reset to 0', 'শূন্য করুন')}>
+          <RotateCcw className="w-3.5 h-3.5" /> {t('Reset', 'রিসেট')}
         </Pill>
       </div>
     </div>
@@ -128,7 +144,9 @@ export function HealthPage() {
   const valueOn = (module: 'water' | 'steps' | 'sleep', key: string, date: string) =>
     Number(life.items.find((i) => i.module === module && i.itemDate === date)?.data[key] || 0);
 
+  const resetDaily = useResetDaily();
   const glasses = Number(water.data.glasses || 0);
+  const stepsFire = useGoalCelebration(Number(steps.data.steps || 0) >= prefs.stepGoal);
   const stepCount = Number(steps.data.steps || 0);
   const [walk, setWalk] = useState('');
   const [sleepHours, setSleepHours] = useState('');
@@ -166,6 +184,7 @@ export function HealthPage() {
             goal={prefs.waterGoal}
             onAdd={() => water.set({ glasses: glasses + 1 })}
             onRemove={() => water.set({ glasses: Math.max(0, glasses - 1) })}
+            onReset={() => resetDaily(water, { glasses: 0 }, t('Water', 'পানি'))}
           />
         </LifeCard>
 
@@ -191,11 +210,17 @@ export function HealthPage() {
               <Pill tone="primary" type="submit">
                 {t('Log a walk', 'হাঁটা যোগ')}
               </Pill>
+              <Pill onClick={() => resetDaily(steps, { steps: 0 }, t('Steps', 'হাঁটা'))} title={t('Reset to 0', 'শূন্য করুন')}>
+                <RotateCcw className="w-3.5 h-3.5" /> {t('Reset', 'রিসেট')}
+              </Pill>
             </InlineForm>
           }
         >
+          <div className="relative">
+            <Confetti fireKey={stepsFire} />
+          </div>
           <p className="life-serif text-5xl tabular-nums">
-            {stepCount.toLocaleString('en-IN')} <span className="text-base text-[var(--text-muted)]">/ {prefs.stepGoal.toLocaleString('en-IN')}</span>
+            <CountUp value={stepCount} /> <span className="text-base text-[var(--text-muted)]">/ {prefs.stepGoal.toLocaleString('en-IN')}</span>
           </p>
           <div className="my-3">
             <Hill progress={stepCount / prefs.stepGoal} />
@@ -205,6 +230,7 @@ export function HealthPage() {
             values={week.map((d) => valueOn('steps', 'steps', d))}
             goal={prefs.stepGoal}
             color="#22C55E"
+            name={t('Steps', 'হাঁটা')}
             format={(v) => `${v.toLocaleString('en-IN')} steps`}
           />
         </LifeCard>
@@ -239,7 +265,7 @@ export function HealthPage() {
               {(week.reduce((s, d) => s + valueOn('sleep', 'hours', d), 0) / Math.max(1, week.filter((d) => valueOn('sleep', 'hours', d) > 0).length)).toFixed(1)}h
             </p>
           </div>
-          <WeekBars dates={week} values={week.map((d) => valueOn('sleep', 'hours', d))} goal={prefs.sleepGoal} color="#8B5CF6" format={(v) => `${v}h`} />
+          <WeekBars dates={week} values={week.map((d) => valueOn('sleep', 'hours', d))} goal={prefs.sleepGoal} color="#8B5CF6" name={t('Sleep', 'ঘুম')} format={(v) => `${v}h`} />
         </div>
       </LifeCard>
     </div>

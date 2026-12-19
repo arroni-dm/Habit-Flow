@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 
 export function LifeCard({
   title,
@@ -17,17 +18,26 @@ export function LifeCard({
   className?: string;
   children: React.ReactNode;
 }) {
+  const reduce = useReducedMotion();
   return (
-    <section className={`life-card p-5 ${className}`}>
+    <motion.section
+      className={`life-card p-5 ${className}`}
+      initial={reduce ? false : { opacity: 0, y: 22 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-30px' }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+    >
       <header className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div className="flex items-start gap-3 min-w-0 flex-1 basis-48">
           {Icon && (
-            <span
+            <motion.span
               className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
               style={{ background: `${tint}22`, color: tint }}
+              whileHover={{ rotate: [0, -12, 10, 0], scale: 1.1 }}
+              transition={{ duration: 0.5 }}
             >
               <Icon className="w-4.5 h-4.5" />
-            </span>
+            </motion.span>
           )}
           <div className="min-w-0">
             <h2 className="life-serif text-lg leading-tight text-[var(--text-primary)]">{title}</h2>
@@ -39,7 +49,7 @@ export function LifeCard({
         {action && <div className="shrink-0">{action}</div>}
       </header>
       {children}
-    </section>
+    </motion.section>
   );
 }
 
@@ -79,9 +89,16 @@ export function Pill({
         ? 'text-[var(--status-danger)] hover:bg-[var(--bg-surface-hover)]'
         : 'bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)]';
   return (
-    <button type={type} onClick={onClick} title={title} className={`${base} ${style}`}>
+    <motion.button
+      type={type}
+      onClick={onClick}
+      title={title}
+      className={`${base} ${style}`}
+      whileHover={{ y: -1 }}
+      whileTap={{ scale: 0.92 }}
+    >
       {children}
-    </button>
+    </motion.button>
   );
 }
 
@@ -130,7 +147,13 @@ export function ProgressBar({ value, color = 'var(--accent-lime)' }: { value: nu
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div className="h-1.5 rounded-full bg-[var(--bg-surface-hover)] overflow-hidden">
-      <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: color }} />
+      <motion.div
+        className="h-full rounded-full"
+        style={{ background: color }}
+        initial={{ width: 0 }}
+        animate={{ width: `${pct}%` }}
+        transition={{ type: 'spring', stiffness: 90, damping: 18 }}
+      />
     </div>
   );
 }

@@ -268,3 +268,22 @@ export function shortDate(iso: string, lang: 'en' | 'bn' = 'en'): string {
     timeZone: 'UTC',
   });
 }
+
+/**
+ * Resets a one-per-day value (water, steps…) to zero and offers an Undo toast.
+ */
+export function useResetDaily() {
+  const { pushToast, language } = useAuth();
+  return useCallback(
+    (daily: ReturnType<typeof useDailyValue>, zero: Record<string, any>, label: string) => {
+      const previous = { ...daily.data };
+      daily.set(zero);
+      pushToast({
+        message: tx(language, `${label} reset to 0`, `${label} শূন্য করা হয়েছে`),
+        undoLabel: tx(language, 'Undo', 'ফিরিয়ে আনুন'),
+        onUndo: () => daily.set(previous),
+      });
+    },
+    [pushToast, language]
+  );
+}
