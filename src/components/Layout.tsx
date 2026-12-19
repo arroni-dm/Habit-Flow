@@ -2,11 +2,20 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   Bell,
+  BookOpen,
   CalendarDays,
   CheckSquare,
   ClipboardCheck,
   FileDown,
+  HeartPulse,
   LayoutDashboard,
+  Map as MapIcon,
+  Moon,
+  NotebookPen,
+  Sun,
+  Sunrise,
+  Users,
+  Wallet,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -18,6 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { apiFetch } from '../lib/api.ts';
+import type { UserSettingsData } from '../shared/types.ts';
 import { tx } from '../lib/i18n.ts';
 import { getAppName } from '../shared/config.ts';
 import { getLocalDateInTimezone } from '../shared/dates.ts';
@@ -25,6 +36,13 @@ import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 import { UserAvatar } from './UserAvatar.tsx';
 
 export type NavRoute =
+  | '/life/today'
+  | '/life/plans'
+  | '/life/health'
+  | '/life/money'
+  | '/life/family'
+  | '/life/library'
+  | '/life/journal'
   | '/'
   | '/habits'
   | '/calendar'
@@ -41,10 +59,34 @@ interface NavItem {
   enLabel: string;
   bnLabel: string;
   icon: React.ComponentType<{ className?: string }>;
+  section?: { en: string; bn: string };
 }
 
+export const LIFE_ROUTES: NavRoute[] = [
+  '/life/today',
+  '/life/plans',
+  '/life/health',
+  '/life/money',
+  '/life/family',
+  '/life/library',
+  '/life/journal',
+];
+
 const NAV_ITEMS: NavItem[] = [
-  { path: '/', enLabel: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard },
+  { path: '/life/today', enLabel: 'Today', bnLabel: 'আজ', icon: Sunrise, section: { en: 'Life', bn: 'জীবন' } },
+  { path: '/life/plans', enLabel: 'Plans', bnLabel: 'পরিকল্পনা', icon: MapIcon },
+  { path: '/life/health', enLabel: 'Health', bnLabel: 'স্বাস্থ্য', icon: HeartPulse },
+  { path: '/life/money', enLabel: 'Money', bnLabel: 'টাকা', icon: Wallet },
+  { path: '/life/family', enLabel: 'Family', bnLabel: 'পরিবার', icon: Users },
+  { path: '/life/library', enLabel: 'Library', bnLabel: 'লাইব্রেরি', icon: BookOpen },
+  { path: '/life/journal', enLabel: 'Journal', bnLabel: 'জার্নাল', icon: NotebookPen },
+  {
+    path: '/',
+    enLabel: 'Dashboard',
+    bnLabel: 'ড্যাশবোর্ড',
+    icon: LayoutDashboard,
+    section: { en: 'Habits', bn: 'হ্যাবিট' },
+  },
   { path: '/habits', enLabel: 'Daily Habits', bnLabel: 'দৈনিক হ্যাবিট', icon: CheckSquare },
   { path: '/calendar', enLabel: 'Calendar', bnLabel: 'ক্যালেন্ডার', icon: CalendarDays },
   { path: '/analytics', enLabel: 'Analytics', bnLabel: 'অ্যানালিটিক্স', icon: BarChart3 },
@@ -69,7 +111,32 @@ export function Layout({
   onQuickCreateHabit,
   children,
 }: LayoutProps) {
-  const { user, language, unreadNotifications, logout, toasts, dismissToast } = useAuth();
+  const {
+    user,
+    settings,
+    language,
+    unreadNotifications,
+    logout,
+    toasts,
+    dismissToast,
+    updateSettingsState,
+    pushToast,
+  } = useAuth();
+  const isLight = settings?.theme === 'light';
+  const toggleTheme = async () => {
+    const theme = isLight ? 'dark' : 'light';
+    if (settings) updateSettingsState({ ...settings, theme });
+    try {
+      const res = await apiFetch<{ settings: UserSettingsData }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ theme }),
+      });
+      updateSettingsState(res.settings);
+    } catch (error: any) {
+      if (settings) updateSettingsState(settings);
+      pushToast({ message: error?.message || 'Could not change theme.', tone: 'error' });
+    }
+  };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -123,8 +190,16 @@ export function Layout({
             const showBadge = item.path === '/notifications' && unreadNotifications > 0;
             const itemLabel = tx(language, item.enLabel, item.bnLabel);
             return (
+              <React.Fragment key={item.path}>
+              {item.section && !sidebarCollapsed && (
+                <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                  {tx(language, item.section.en, item.section.bn)}
+                </p>
+              )}
+              {item.section && sidebarCollapsed && item.path !== NAV_ITEMS[0].path && (
+                <div className="my-2 mx-3 border-t border-[var(--border-subtle)]" />
+              )}
               <button
-                key={item.path}
                 type="button"
                 onClick={() => handleNavClick(item.path)}
                 title={sidebarCollapsed ? itemLabel : undefined}
@@ -144,6 +219,7 @@ export function Layout({
                   </span>
                 )}
               </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -215,8 +291,13 @@ export function Layout({
                 const active = currentRoute === item.path;
                 const itemLabel = tx(language, item.enLabel, item.bnLabel);
                 return (
+                  <React.Fragment key={item.path}>
+                  {item.section && (
+                    <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                      {tx(language, item.section.en, item.section.bn)}
+                    </p>
+                  )}
                   <button
-                    key={item.path}
                     type="button"
                     onClick={() => handleNavClick(item.path)}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${
@@ -235,6 +316,7 @@ export function Layout({
                       </span>
                     )}
                   </button>
+                  </React.Fragment>
                 );
               })}
             </nav>
@@ -301,6 +383,15 @@ export function Layout({
 
           {/* Zone 3: Language Switcher + Primary Action */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void toggleTheme()}
+              aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+              title={isLight ? tx(language, 'Dark mode', 'ডার্ক মোড') : tx(language, 'Light mode', 'লাইট মোড')}
+              className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+            >
+              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
             <LanguageSwitcher />
             <button
               type="button"

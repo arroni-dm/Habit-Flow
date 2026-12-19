@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidIanaTimezone, isValidIsoDate, isValidTimeString } from './dates.ts';
+import { LIFE_MODULES } from './types.ts';
 
 export const passwordPolicySchema = z
   .string()
@@ -253,4 +254,26 @@ export const updateSettingsSchema = z.object({
 export const deleteAccountSchema = z.object({
   confirmation: z.literal('DELETE MY ACCOUNT'),
   password: z.string().min(1, 'Password is required to confirm account deletion.'),
+});
+
+const lifeDataSchema = z
+  .record(z.string(), z.unknown())
+  .refine((val) => JSON.stringify(val).length <= 20000, 'Item data is too large.');
+
+const lifeDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidIsoDate, 'Date must be YYYY-MM-DD.')
+  .nullable()
+  .optional();
+
+export const createLifeItemSchema = z.object({
+  module: z.enum(LIFE_MODULES),
+  itemDate: lifeDateSchema.transform((v) => v ?? null),
+  data: lifeDataSchema.optional().default({}),
+});
+
+export const updateLifeItemSchema = z.object({
+  itemDate: lifeDateSchema,
+  data: lifeDataSchema.optional(),
 });

@@ -1,5 +1,5 @@
 import cookieParser from 'cookie-parser';
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import express, { type Express, type Response } from 'express';
 import multer from 'multer';
 import type { AppDatabase } from '../db/index.ts';
@@ -7,6 +7,7 @@ import {
   goals,
   habitLogs,
   habits,
+  lifeItems,
   notifications,
   passwordResetTokens,
   userSessions,
@@ -44,6 +45,7 @@ import crypto from 'node:crypto';
 import {
   createGoalSchema,
   createHabitSchema,
+  createLifeItemSchema,
   deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -51,6 +53,7 @@ import {
   resetPasswordSchema,
   updateGoalSchema,
   updateHabitSchema,
+  updateLifeItemSchema,
   updateProfileSchema,
   updateSettingsSchema,
   upsertLogSchema,
@@ -80,6 +83,21 @@ import {
   type AuthenticatedRequest,
 } from './security.ts';
 import { parseSpreadsheetBuffer } from './spreadsheetImport.ts';
+import { LIFE_MODULES, type LifeItem, type LifeModule } from '../shared/types.ts';
+
+const LIFE_MODULE_SET = new Set<string>(LIFE_MODULES);
+const MAX_LIFE_ITEMS_PER_USER = 20000;
+
+function mapLifeItemRow(row: typeof lifeItems.$inferSelect): LifeItem {
+  return {
+    id: row.id,
+    module: row.module as LifeModule,
+    itemDate: row.itemDate,
+    data: (row.data ?? {}) as Record<string, any>,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -2481,6 +2499,132 @@ export function createApp(getDb: () => Promise<AppDatabase>, nowProvider: () => 
       res.status(502).json({
         error: error?.message || 'Unable to generate AI insights right now.',
       });
+    }
+  });
+
+  // ============================================================================
+  // LIFE PLANNER ENDPOINTS (generic per-user items grouped by module)
+  // ============================================================================
+
+  app.get('/api/life', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const rawModules = typeof req.query.modules === 'string' ? req.query.modules : '';
+    const modules = rawModules
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => LIFE_MODULE_SET.has(m));
+    if (modules.length === 0) {
+      res.status(400).json({ error: 'Provide at least one valid module.' });
+      return;
+    }
+    const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to : undefined;
+    if ((from && !isValidIsoDate(from)) || (to && !isValidIsoDate(to))) {
+      res.status(400).json({ error: 'Dates must be YYYY-MM-DD.' });
+      return;
+    }
+
+    try {
+      const db = await getDb();
+      const conditions = [eq(lifeItems.userId, req.authUser!.id), inArray(lifeItems.module, modules)];
+      if (from) conditions.push(gte(lifeItems.itemDate, from));
+      if (to) conditions.push(lte(lifeItems.itemDate, to));
+      const rows = await db
+        .select()
+        .from(lifeItems)
+        .where(and(...conditions))
+        .orderBy(asc(lifeItems.createdAt), asc(lifeItems.id));
+      res.json({ items: rows.map(mapLifeItemRow) });
+    } catch (error) {
+      console.error('List life items error:', error);
+      res.status(500).json({ error: 'Failed to load items.' });
+    }
+  });
+
+  app.post('/api/life', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = createLifeItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid item.' });
+      return;
+    }
+    try {
+      const db = await getDb();
+      const userId = req.authUser!.id;
+      const [{ total }] = await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(lifeItems)
+        .where(eq(lifeItems.userId, userId));
+      if (Number(total) >= MAX_LIFE_ITEMS_PER_USER) {
+        res.status(429).json({ error: 'Item limit reached. Please delete old items first.' });
+        return;
+      }
+      const [created] = await db
+        .insert(lifeItems)
+        .values({
+          userId,
+          module: parsed.data.module,
+          itemDate: parsed.data.itemDate,
+          data: parsed.data.data,
+        })
+        .returning();
+      res.status(201).json({ item: mapLifeItemRow(created) });
+    } catch (error) {
+      console.error('Create life item error:', error);
+      res.status(500).json({ error: 'Failed to save item.' });
+    }
+  });
+
+  app.patch('/api/life/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const itemId = Number(req.params.id);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      res.status(400).json({ error: 'Invalid item ID.' });
+      return;
+    }
+    const parsed = updateLifeItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid update.' });
+      return;
+    }
+    try {
+      const db = await getDb();
+      const patch: Partial<typeof lifeItems.$inferInsert> = { updatedAt: nowProvider() };
+      if (parsed.data.data !== undefined) patch.data = parsed.data.data;
+      if (parsed.data.itemDate !== undefined) patch.itemDate = parsed.data.itemDate;
+      const updated = await db
+        .update(lifeItems)
+        .set(patch)
+        .where(and(eq(lifeItems.id, itemId), eq(lifeItems.userId, req.authUser!.id)))
+        .returning();
+      if (updated.length === 0) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      res.json({ item: mapLifeItemRow(updated[0]) });
+    } catch (error) {
+      console.error('Update life item error:', error);
+      res.status(500).json({ error: 'Failed to update item.' });
+    }
+  });
+
+  app.delete('/api/life/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const itemId = Number(req.params.id);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      res.status(400).json({ error: 'Invalid item ID.' });
+      return;
+    }
+    try {
+      const db = await getDb();
+      const deleted = await db
+        .delete(lifeItems)
+        .where(and(eq(lifeItems.id, itemId), eq(lifeItems.userId, req.authUser!.id)))
+        .returning({ id: lifeItems.id });
+      if (deleted.length === 0) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Delete life item error:', error);
+      res.status(500).json({ error: 'Failed to delete item.' });
     }
   });
 

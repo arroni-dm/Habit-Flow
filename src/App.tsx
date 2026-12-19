@@ -20,10 +20,24 @@ import { ProfilePage } from './pages/ProfilePage.tsx';
 import { ReportsExportPage } from './pages/ReportsExportPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { WeeklyReviewPage } from './pages/WeeklyReviewPage.tsx';
+import { FamilyPage } from './pages/life/FamilyPage.tsx';
+import { HealthPage } from './pages/life/HealthPage.tsx';
+import { JournalPage } from './pages/life/JournalPage.tsx';
+import { LibraryPage } from './pages/life/LibraryPage.tsx';
+import { MoneyPage } from './pages/life/MoneyPage.tsx';
+import { PlansPage } from './pages/life/PlansPage.tsx';
+import { TodayPage } from './pages/life/TodayPage.tsx';
 import { getLocalDateInTimezone } from './shared/dates.ts';
 import type { HabitRecord } from './shared/types.ts';
 
 const VALID_ROUTES = new Set<NavRoute>([
+  '/life/today',
+  '/life/plans',
+  '/life/health',
+  '/life/money',
+  '/life/family',
+  '/life/library',
+  '/life/journal',
   '/',
   '/habits',
   '/calendar',
@@ -103,6 +117,13 @@ function AuthenticatedWorkspace() {
         onNavigate={navigate}
         onQuickCreateHabit={() => openCreateHabitForDate()}
       >
+        {route === '/life/today' && <TodayPage onNavigate={navigate} />}
+        {route === '/life/plans' && <PlansPage onNavigate={navigate} />}
+        {route === '/life/health' && <HealthPage />}
+        {route === '/life/money' && <MoneyPage />}
+        {route === '/life/family' && <FamilyPage />}
+        {route === '/life/library' && <LibraryPage />}
+        {route === '/life/journal' && <JournalPage onNavigate={navigate} />}
         {route === '/' && (
           <DashboardPage
             refreshSignal={refreshSignal}

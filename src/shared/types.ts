@@ -216,3 +216,35 @@ export interface ImportPreviewPayload {
   errors: { row: number; message: string }[];
   unrecognizedColumns: string[];
 }
+
+export const LIFE_MODULES = [
+  'pref',
+  'task',
+  'block',
+  'focus',
+  'climb',
+  'trip',
+  'water',
+  'steps',
+  'sleep',
+  'expense',
+  'income',
+  'fund',
+  'birthday',
+  'chore',
+  'plant',
+  'book',
+  'reading',
+  'journal',
+] as const;
+
+export type LifeModule = (typeof LIFE_MODULES)[number];
+
+export interface LifeItem<T = Record<string, any>> {
+  id: number;
+  module: LifeModule;
+  itemDate: string | null;
+  data: T;
+  createdAt: string;
+  updatedAt: string;
+}

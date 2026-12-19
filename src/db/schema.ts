@@ -213,6 +213,25 @@ export const notifications = pgTable(
   ]
 );
 
+export const lifeItems = pgTable(
+  'life_items',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    module: text('module').notNull(),
+    itemDate: text('item_date'), // YYYY-MM-DD, optional
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('life_items_user_module_idx').on(table.userId, table.module),
+    index('life_items_user_date_idx').on(table.userId, table.itemDate),
+  ]
+);
+
 export const usersRelations = relations(users, ({ one, many }) => ({
   settings: one(userSettings, {
     fields: [users.id],

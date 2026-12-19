@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --bg-canvas: #0B0D0B;
   --bg-panel: #121512;
   --bg-surface: #191D18;
@@ -22,6 +23,7 @@
 }
 
 html.light {
+  color-scheme: light;
   --bg-canvas: #F5F7F4;
   --bg-panel: #FFFFFF;
   --bg-surface: #EEF2EC;
@@ -96,4 +98,74 @@ html.light {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ===================== Life Planner ===================== */
+.life-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.18);
+}
+
+.life-serif {
+  font-family: 'Instrument Serif', 'Hind Siliguri', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.life-pop {
+  animation: life-pop 0.35s ease-out;
+}
+@keyframes life-pop {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.life-sway {
+  transform-origin: bottom center;
+  animation: life-sway 4s ease-in-out infinite;
+}
+@keyframes life-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+.life-float {
+  animation: life-float 6s ease-in-out infinite;
+}
+@keyframes life-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.life-flip {
+  perspective: 1200px;
+}
+.life-flip-inner {
+  position: relative;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.life-flip.is-flipped .life-flip-inner {
+  transform: rotateY(180deg);
+}
+.life-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.life-flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+.life-flame {
+  animation: life-flame 0.9s ease-in-out infinite alternate;
+  transform-origin: bottom center;
+}
+@keyframes life-flame {
+  from { transform: scaleY(0.85); }
+  to { transform: scaleY(1.15); }
 }

@@ -20,6 +20,16 @@ HabitFlow is a multi-user habit tracking, spreadsheet-compatible calendar review
   - Overall Consistency Streak tracks consecutive scheduled days achieving `>= 80%` completion alongside Perfect Day (`100%`) streaks.
 - **Optional Server-Side AI Insights**: When `GEMINI_API_KEY` is configured on the server, users can request structured coaching insights computed strictly from their verified database metrics. Core tracking and analytics work identically when AI is unconfigured.
 
+- **Life Planner (`/life/*`)**: Manage your whole life alongside your habits, with seven sections that share one per-user `life_items` table (`/api/life`):
+  - **Today**: A live sky greeting that follows the time of day, quick tiles (water, steps, habits, money left today, next birthday), a draggable day timeline with busy hours, today's to-do list, and a focus timer.
+  - **Plans**: A goals mountain where flags climb as you tick milestones, plus flip-card trip postcards with packing lists.
+  - **Health**: A water bottle you tap to log glasses, steps with a hill walk and weekly bars, and sleep tracking.
+  - **Money**: Monthly expenses and income with a category donut, budget, and per-day allowance, plus savings jars.
+  - **Family**: Birthday countdowns, a chore wheel, and plant watering reminders.
+  - **Library**: A bookshelf, reading progress, and a 12-week reading heatmap.
+  - **Journal**: Daily mood and notes, a year-in-pixels view, and a focus garden that grows a flower for each focus session.
+  - A one-click light/dark toggle sits in the header.
+
 ---
 
 ## Project Architecture
