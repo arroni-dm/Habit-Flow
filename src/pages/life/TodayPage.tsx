@@ -41,7 +41,19 @@ interface Block {
   start: string;
   end: string;
   color: string;
+  done?: boolean;
+  doneAt?: string; // HH:MM when it was ticked
 }
+
+type BlockState = 'done' | 'live' | 'missed' | 'upcoming';
+const blockState = (b: Block, minutes: number): BlockState => {
+  if (b.done) return 'done';
+  const s = hhmmToMinutes(b.start);
+  const e = hhmmToMinutes(b.end);
+  if (minutes >= e) return 'missed';
+  if (minutes >= s) return 'live';
+  return 'upcoming';
+};
 
 interface Task {
   title: string;
@@ -309,6 +321,7 @@ function DayTimeline({
           const left = (Math.max(DAY_START, s) - DAY_START + delta) * PX_PER_MIN;
           const width = Math.max(30, (e - Math.max(DAY_START, s)) * PX_PER_MIN);
           const live = minutes >= s && minutes < e;
+          const st = blockState(b.data, minutes);
           return (
             <button
               key={b.id}
@@ -316,7 +329,12 @@ function DayTimeline({
               className={`absolute rounded-xl px-2.5 py-1.5 text-left text-white text-xs shadow-md touch-none select-none cursor-grab active:cursor-grabbing transition-shadow ${
                 selectedId === b.id ? 'ring-2 ring-offset-2 ring-[var(--text-primary)] ring-offset-[var(--bg-panel)]' : ''
               } ${drag?.id === b.id ? 'z-30 shadow-xl' : 'z-10'}`}
-              style={{ left, width, top: 22 + (lanes.get(b.id) ?? 0) * laneH, height: laneH - 8, background: b.data.color }}
+              style={{
+                left, width, top: 22 + (lanes.get(b.id) ?? 0) * laneH, height: laneH - 8, background: b.data.color,
+                opacity: st === 'done' ? 0.55 : 1,
+                outline: st === 'missed' ? '2px dashed var(--status-danger)' : undefined,
+                outlineOffset: st === 'missed' ? 2 : undefined,
+              }}
               onPointerDown={(ev) => {
                 (ev.target as HTMLElement).setPointerCapture(ev.pointerId);
                 setDrag({ id: b.id, startX: ev.clientX, delta: 0 });
@@ -335,9 +353,13 @@ function DayTimeline({
               }}
               onPointerCancel={() => setDrag(null)}
             >
-              <span className="block font-semibold truncate">{b.data.title}</span>
+              <span className={`block font-semibold truncate ${st === 'done' ? 'line-through' : ''}`}>
+                {st === 'done' && '✓ '}
+                {b.data.title}
+              </span>
               <span className="block text-[10px] opacity-85 font-mono-num truncate">
-                {minutesToHHMM(s + delta)}–{minutesToHHMM(e + delta)} {live && '· NOW'}
+                {minutesToHHMM(s + delta)}–{minutesToHHMM(e + delta)} {live && !b.data.done && '· NOW'}
+                {st === 'missed' && ' · NOT DONE'}
               </span>
             </button>
           );
@@ -504,11 +526,12 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
   const [blockForm, setBlockForm] = useState({ title: '', start: minutesToHHMM(Math.ceil(minutes / 30) * 30), duration: 60 });
 
   const plannedMin = blocks.reduce((sum, b) => sum + hhmmToMinutes(b.data.end) - hhmmToMinutes(b.data.start), 0);
-  const doneMin = blocks.reduce((sum, b) => {
-    const s = hhmmToMinutes(b.data.start);
-    const e = hhmmToMinutes(b.data.end);
-    return sum + Math.max(0, Math.min(e, minutes) - s);
-  }, 0);
+  const doneBlocks = blocks.filter((b) => b.data.done);
+  const doneMin = doneBlocks.reduce((sum, b) => sum + hhmmToMinutes(b.data.end) - hhmmToMinutes(b.data.start), 0);
+  const missedBlocks = blocks.filter((b) => blockState(b.data, minutes) === 'missed');
+  const sortedBlocks = [...blocks].sort((a, b) => hhmmToMinutes(a.data.start) - hhmmToMinutes(b.data.start));
+  const toggleBlock = (b: LifeItem<Block>) =>
+    void dayLife.update(b.id, b.data.done ? { ...b.data, done: false, doneAt: undefined } : { ...b.data, done: true, doneAt: minutesToHHMM(minutes) });
   const busyByHour = useMemo(() => {
     const arr = Array.from({ length: 18 }, () => 0);
     for (const b of blocks) {
@@ -605,7 +628,7 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
 
       <LifeCard
         title={t('Your day', 'আপনার দিন')}
-        subtitle={`${blocks.length} ${t('blocks', 'ব্লক')} · ${formatDuration(plannedMin)} ${t('planned', 'পরিকল্পিত')} · ${t('drag to move, tap to select', 'সরাতে টানুন, বাছাই করতে ট্যাপ')}`}
+        subtitle={`${doneBlocks.length}/${blocks.length} ${t('blocks done', 'ব্লক সম্পন্ন')} · ${formatDuration(plannedMin)} ${t('planned', 'পরিকল্পিত')} · ${t('drag to move, tap to select', 'সরাতে টানুন, বাছাই করতে ট্যাপ')}`}
         icon={CalendarClock}
         tint="#6366F1"
       >
@@ -627,6 +650,15 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
         {selectedBlock !== null && (
           <div className="flex items-center gap-2 mt-2 text-xs">
             <span className="text-[var(--text-secondary)]">{blocks.find((b) => b.id === selectedBlock)?.data.title}</span>
+            {(() => {
+              const b = blocks.find((x) => x.id === selectedBlock);
+              return b ? (
+                <Pill tone={b.data.done ? 'ghost' : 'primary'} onClick={() => toggleBlock(b)}>
+                  {b.data.done ? <RotateCcw className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}{' '}
+                  {b.data.done ? t('Mark not done', 'হয়নি করুন') : t('Mark done', 'সম্পন্ন করুন')}
+                </Pill>
+              ) : null;
+            })()}
             <Pill
               tone="danger"
               onClick={() => {
@@ -636,6 +668,56 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
             >
               <Trash2 className="w-3.5 h-3.5" /> {t('Delete block', 'ব্লক মুছুন')}
             </Pill>
+          </div>
+        )}
+
+        {sortedBlocks.length > 0 && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between mb-1.5">
+              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t('Block checklist', 'ব্লক চেকলিস্ট')}</p>
+              <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
+                {doneBlocks.length}/{blocks.length} {t('done', 'সম্পন্ন')}
+              </span>
+            </div>
+            <ProgressBar value={blocks.length ? (doneBlocks.length / blocks.length) * 100 : 0} color="#22C55E" />
+            <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
+              {sortedBlocks.map((b) => {
+                const st = blockState(b.data, minutes);
+                const badge = {
+                  done: { text: `${t('Done', 'সম্পন্ন')}${b.data.doneAt ? ` · ${b.data.doneAt}` : ''}`, color: 'var(--status-success)' },
+                  live: { text: t('Now', 'এখন চলছে'), color: '#6366F1' },
+                  missed: { text: t('Not done', 'হয়নি'), color: 'var(--status-danger)' },
+                  upcoming: { text: t('Upcoming', 'সামনে'), color: 'var(--text-muted)' },
+                }[st];
+                return (
+                  <li key={b.id} className="flex items-center gap-3 py-2">
+                    <button
+                      type="button"
+                      aria-label={b.data.done ? 'Mark not done' : 'Mark done'}
+                      onClick={() => toggleBlock(b)}
+                      className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                        b.data.done ? 'bg-[var(--status-success)] border-[var(--status-success)] text-white' : 'border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {b.data.done && '✓'}
+                    </button>
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: b.data.color }} />
+                    <span className="text-xs font-mono-num text-[var(--text-secondary)] shrink-0">
+                      {b.data.start}–{b.data.end}
+                    </span>
+                    <span className={`flex-1 text-sm truncate ${b.data.done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
+                      {b.data.title}
+                    </span>
+                    <span
+                      className="text-[10px] font-semibold rounded-full px-2 py-0.5 shrink-0"
+                      style={{ color: badge.color, background: `color-mix(in srgb, ${badge.color} 14%, transparent)` }}
+                    >
+                      {badge.text}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
 
@@ -653,7 +735,7 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 mt-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
           <div className="rounded-xl p-3" style={{ background: '#6366F11f' }}>
             <p className="text-[11px] text-[var(--text-secondary)]">{t('Planned', 'পরিকল্পিত')}</p>
             <p className="life-serif text-xl">{formatDuration(plannedMin)}</p>
@@ -663,8 +745,14 @@ export function TodayPage({ onNavigate }: { onNavigate: (route: any) => void }) 
             <p className="life-serif text-xl">{formatDuration(Math.max(0, DAY_END - DAY_START - plannedMin))}</p>
           </div>
           <div className="rounded-xl p-3" style={{ background: '#A855F71f' }}>
-            <p className="text-[11px] text-[var(--text-secondary)]">{t('Done so far', 'এ পর্যন্ত শেষ')}</p>
-            <p className="life-serif text-xl">{formatDuration(doneMin)}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">{t('Completed', 'সম্পন্ন')}</p>
+            <p className="life-serif text-xl">
+              {doneBlocks.length}/{blocks.length} <span className="text-xs text-[var(--text-secondary)]">· {formatDuration(doneMin)}</span>
+            </p>
+          </div>
+          <div className="rounded-xl p-3" style={{ background: '#EF44441f' }}>
+            <p className="text-[11px] text-[var(--text-secondary)]">{t('Not done (time passed)', 'হয়নি (সময় শেষ)')}</p>
+            <p className="life-serif text-xl">{missedBlocks.length}</p>
           </div>
         </div>
 
